@@ -301,7 +301,10 @@ public class V2rayVPNService extends VpnService implements V2rayServicesListener
         }
     }
 
-    private boolean waitForVpnNetwork() {
+    private synchronized boolean waitForVpnNetwork() {
+        if (resourcesReleased) {
+            return false;
+        }
         if (v2rayConfig.BLOCKED_APPS != null && v2rayConfig.BLOCKED_APPS.contains(getPackageName())) {
             // Android only reports a VPN to UIDs to which it applies.
             V2rayCoreManager.getInstance().publishConnected(v2rayConfig);
