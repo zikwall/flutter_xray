@@ -7,6 +7,7 @@ released from the legacy `flutter_v2ray_client` project.
 
 ### Fixed
 
+- Publish Android VPN connection status after Android reports the VPN routes.
 - Retry the BadVPN tun2socks control-socket handoff for a bounded period and
   stop the VPN cleanly when the file descriptor cannot be delivered.
 - Supervise the BadVPN child with bounded restart/backoff, output draining,
@@ -37,6 +38,7 @@ released from the legacy `flutter_v2ray_client` project.
 
 ### Changed
 
+- Update the embedded Android Xray core to 26.11.9 and retain per-tag traffic statistics.
 - Rename the Dart package and public controller API to `flutter_xray` and
   `Xray`.
 - Declare Android as the only supported plugin platform instead of publishing

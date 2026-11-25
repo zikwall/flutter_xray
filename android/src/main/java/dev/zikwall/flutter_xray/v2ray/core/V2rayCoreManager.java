@@ -191,23 +191,21 @@ public final class V2rayCoreManager {
     }
 
     public boolean startCore(final V2rayConfig v2rayConfig) {
-        return startCore(v2rayConfig, v2rayConfig.V2RAY_FULL_JSON_CONFIG, 0);
+        return startCore(v2rayConfig.V2RAY_FULL_JSON_CONFIG, 0);
     }
 
     /** Starts Xray with an already-established Android TUN descriptor. */
     public boolean startCoreWithTun(
-            final V2rayConfig v2rayConfig,
             final String nativeTunConfig,
             final int tunFd) {
         if (tunFd <= 0) {
             Log.e(V2rayCoreManager.class.getSimpleName(), "startCoreWithTun failed => invalid TUN fd.");
             return false;
         }
-        return startCore(v2rayConfig, nativeTunConfig, tunFd);
+        return startCore(nativeTunConfig, tunFd);
     }
 
     private synchronized boolean startCore(
-            final V2rayConfig v2rayConfig,
             final String coreConfig,
             final int tunFd) {
         v2rayState = AppConfigs.V2RAY_STATES.V2RAY_CONNECTING;
@@ -227,20 +225,22 @@ public final class V2rayCoreManager {
                 return false;
             }
             coreController.startLoop(coreConfig, tunFd);
-            v2rayState = AppConfigs.V2RAY_STATES.V2RAY_CONNECTED;
-            if (isV2rayCoreRunning()) {
-                makeDurationTimer(v2rayServicesListener.getService().getApplicationContext(),
-                        v2rayConfig.ENABLE_TRAFFIC_STATICS);
-                // Refresh the already-started foreground notification with the
-                // connected state. Foreground promotion itself is done by the
-                // service before starting the core.
-                showNotification(v2rayConfig);
-            }
         } catch (Exception e) {
             Log.e(V2rayCoreManager.class.getSimpleName(), "startCore failed =>", e);
             return false;
         }
         return true;
+    }
+
+    /** Publishes CONNECTED after the service's traffic path is ready. */
+    public synchronized void publishConnected(V2rayConfig config) {
+        if (!isV2rayCoreRunning() || v2rayState != AppConfigs.V2RAY_STATES.V2RAY_CONNECTING) {
+            return;
+        }
+        v2rayState = AppConfigs.V2RAY_STATES.V2RAY_CONNECTED;
+        makeDurationTimer(v2rayServicesListener.getService().getApplicationContext(),
+                config.ENABLE_TRAFFIC_STATICS);
+        showNotification(config);
     }
 
     /** Stops only the Xray runtime; the owning VPN lifecycle performs service and TUN cleanup. */

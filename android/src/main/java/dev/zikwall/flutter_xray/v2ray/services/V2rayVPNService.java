@@ -2,7 +2,14 @@ package dev.zikwall.flutter_xray.v2ray.services;
 
 import android.app.Service;
 import android.content.Intent;
+import android.net.ConnectivityManager;
+import android.net.LinkProperties;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.net.NetworkRequest;
 import android.net.VpnService;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.ParcelFileDescriptor;
 import android.util.Log;
 
@@ -20,6 +27,14 @@ import dev.zikwall.flutter_xray.v2ray.utils.AppConfigs;
 import dev.zikwall.flutter_xray.v2ray.utils.V2rayConfig;
 
 public class V2rayVPNService extends VpnService implements V2rayServicesListener {
+    private static final long VPN_NETWORK_TIMEOUT_MILLIS = 5_000;
+
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final Runnable vpnNetworkTimeout = () -> {
+        Log.e("V2rayVPNService", "Android did not publish the VPN routes");
+        stopAllProcess();
+    };
+    private ConnectivityManager.NetworkCallback vpnNetworkCallback;
     private ParcelFileDescriptor mInterface;
     private V2rayConfig v2rayConfig;
     private TunnelBackendKind activeBackendKind = TunnelBackendKind.BADVPN;
@@ -102,7 +117,7 @@ public class V2rayVPNService extends VpnService implements V2rayServicesListener
                 started = V2rayCoreManager.getInstance().startCore(v2rayConfig)
                         && startExternalTunnel();
             }
-            if (started) {
+            if (started && waitForVpnNetwork()) {
                 Log.i("V2rayVPNService", "onStartCommand success => v2ray core started.");
             } else {
                 Log.e("V2rayVPNService", "Failed to start v2ray core");
@@ -168,6 +183,7 @@ public class V2rayVPNService extends VpnService implements V2rayServicesListener
         }
         cleaningUp = true;
         try {
+            clearVpnNetworkCallback();
             try {
                 tunnelLifecycle.stop();
             } catch (Exception error) {
@@ -256,7 +272,6 @@ public class V2rayVPNService extends VpnService implements V2rayServicesListener
                         @Override
                         public boolean start() {
                             return V2rayCoreManager.getInstance().startCoreWithTun(
-                                    v2rayConfig,
                                     nativeTunConfig,
                                     vpnInterface.getFd());
                         }
@@ -282,6 +297,54 @@ public class V2rayVPNService extends VpnService implements V2rayServicesListener
             }
             closeVpnInterface(mInterface);
             return false;
+        }
+    }
+
+    private boolean waitForVpnNetwork() {
+        if (v2rayConfig.BLOCKED_APPS != null && v2rayConfig.BLOCKED_APPS.contains(getPackageName())) {
+            // Android only reports a VPN to UIDs to which it applies.
+            V2rayCoreManager.getInstance().publishConnected(v2rayConfig);
+            return true;
+        }
+        ConnectivityManager connectivity = getSystemService(ConnectivityManager.class);
+        NetworkRequest request = new NetworkRequest.Builder()
+                .addTransportType(NetworkCapabilities.TRANSPORT_VPN)
+                .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+                .build();
+        ConnectivityManager.NetworkCallback callback = new ConnectivityManager.NetworkCallback() {
+            @Override
+            public void onLinkPropertiesChanged(Network network, LinkProperties properties) {
+                mainHandler.post(() -> publishVpnConnected(this));
+            }
+        };
+        try {
+            connectivity.registerNetworkCallback(request, callback);
+            vpnNetworkCallback = callback;
+            mainHandler.postDelayed(vpnNetworkTimeout, VPN_NETWORK_TIMEOUT_MILLIS);
+            return true;
+        } catch (RuntimeException error) {
+            Log.e("V2rayVPNService", "Could not observe Android VPN route readiness", error);
+            return false;
+        }
+    }
+
+    private synchronized void publishVpnConnected(ConnectivityManager.NetworkCallback callback) {
+        if (vpnNetworkCallback != callback) {
+            return;
+        }
+        clearVpnNetworkCallback();
+        V2rayCoreManager.getInstance().publishConnected(v2rayConfig);
+    }
+
+    private void clearVpnNetworkCallback() {
+        mainHandler.removeCallbacks(vpnNetworkTimeout);
+        if (vpnNetworkCallback != null) {
+            try {
+                getSystemService(ConnectivityManager.class).unregisterNetworkCallback(vpnNetworkCallback);
+            } catch (RuntimeException error) {
+                Log.w("V2rayVPNService", "Could not unregister the VPN network observer", error);
+            }
+            vpnNetworkCallback = null;
         }
     }
 
