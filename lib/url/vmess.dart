@@ -41,13 +41,15 @@ class VmessURL extends XrayURL {
             : streamSetting['tlsSettings']?['fingerprint'];
     super.populateTlsSettings(
       streamSecurity: rawConfig['tls'],
-      allowInsecure: allowInsecure,
-      sni: sni,
+      sni: rawConfig['sni']?.toString().trim().isNotEmpty == true
+          ? rawConfig['sni'].toString()
+          : sni,
       fingerprint: fingerprint,
       alpns: rawConfig['alpn'],
       publicKey: null,
       shortId: null,
       spiderX: null,
+      tlsParameters: rawConfig,
     );
   }
 

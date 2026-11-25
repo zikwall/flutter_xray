@@ -99,8 +99,9 @@ class HysteriaURL extends XrayURL {
         'network': 'hysteria',
         'security': uri.queryParameters['security'] ?? 'tls',
         'tlsSettings': {
-          'allowInsecure': allowInsecure,
           'serverName': (sni == null || sni.isEmpty) ? null : sni,
+          'fingerprint': uri.queryParameters['fp'],
+          ...tlsPeerVerification(uri.queryParameters),
         },
         'hysteriaSettings': {
           'version': version,

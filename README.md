@@ -24,6 +24,11 @@ The Android implementation currently embeds
 - Android application exclusion through `blockedApps`;
 - subnet bypass through `bypassSubnets`.
 
+Pass a complete Xray JSON object as the `config` argument when your backend
+already supplies a profile. For TLS share links, the VMess, VLESS, Trojan,
+Shadowsocks and Hysteria parsers accept the `pcs` certificate pin and `vcn`
+verification name. The `pinSHA256` alias is also supported.
+
 VPN mode contains three technical tunnel backends. BadVPN tun2socks remains
 the compatibility default. HEV provides an alternative SOCKS-to-TUN bridge;
 Xray native TUN passes the Android TUN descriptor directly to the embedded

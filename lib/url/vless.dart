@@ -32,7 +32,6 @@ class VlessURL extends XrayURL {
     );
     super.populateTlsSettings(
       streamSecurity: uri.queryParameters['security'] ?? '',
-      allowInsecure: allowInsecure,
       sni: uri.queryParameters['sni'] ?? sni,
       fingerprint: uri.queryParameters['fp'] ??
           streamSetting['tlsSettings']?['fingerprint'],
@@ -40,6 +39,7 @@ class VlessURL extends XrayURL {
       publicKey: uri.queryParameters['pbk'] ?? '',
       shortId: uri.queryParameters['sid'] ?? '',
       spiderX: uri.queryParameters['spx'] ?? '',
+      tlsParameters: uri.queryParameters,
     );
   }
 

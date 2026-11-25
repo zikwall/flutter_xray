@@ -47,13 +47,14 @@ class ShadowSocksURL extends XrayURL {
       );
       super.populateTlsSettings(
         streamSecurity: uri.queryParameters['security'] ?? '',
-        allowInsecure: allowInsecure,
         sni: uri.queryParameters['sni'] ?? sni,
-        fingerprint: streamSetting['tlsSettings']?['fingerprint'],
+        fingerprint: uri.queryParameters['fp'] ??
+            streamSetting['tlsSettings']?['fingerprint'],
         alpns: uri.queryParameters['alpn'],
-        publicKey: null,
-        shortId: null,
-        spiderX: null,
+        publicKey: uri.queryParameters['pbk'],
+        shortId: uri.queryParameters['sid'],
+        spiderX: uri.queryParameters['spx'],
+        tlsParameters: uri.queryParameters,
       );
     }
   }

@@ -14,7 +14,8 @@ abstract class XrayURL {
   /// The original URL string provided during construction.
   final String url;
 
-  /// Whether to allow insecure connections (default: false).
+  /// Kept for existing custom share-link parsers.
+  @Deprecated('Use TLS peer verification settings.')
   bool get allowInsecure => false;
 
   /// The security method for the connection (default: 'auto').
@@ -77,14 +78,15 @@ abstract class XrayURL {
       'network': null,
       'address': null,
       'port': null,
-      'domainStrategy': 'UseIp',
       'redirect': null,
       'userLevel': null,
       'inboundTag': null,
       'secretKey': null,
       'peers': null
     },
-    'streamSettings': null,
+    'streamSettings': {
+      'sockopt': {'domainStrategy': 'UseIP'},
+    },
     'proxySettings': null,
     'sendThrough': null,
     'mux': null
@@ -296,10 +298,35 @@ abstract class XrayURL {
     return sni;
   }
 
+  /// Reads certificate verification parameters from a share link.
+  Map<String, String> tlsPeerVerification(Map<String, Object?> parameters) {
+    final pin = _firstTlsValue(parameters, const [
+      'pcs',
+      'pinSHA256',
+      'pinnedPeerCertSha256',
+    ]);
+    final name =
+        _firstTlsValue(parameters, const ['vcn', 'verifyPeerCertByName']);
+    return {
+      if (pin != null) 'pinnedPeerCertSha256': pin,
+      if (name != null) 'verifyPeerCertByName': name,
+    };
+  }
+
+  String? _firstTlsValue(Map<String, Object?> parameters, List<String> keys) {
+    for (final key in keys) {
+      final value = parameters[key];
+      if (value is String && value.trim().isNotEmpty) {
+        return value.trim();
+      }
+    }
+    return null;
+  }
+
   /// Populates the TLS/reality settings for the connection.
   ///
   /// [streamSecurity] specifies the security method ('tls' or 'reality').
-  /// [allowInsecure] whether to allow insecure connections.
+  /// [allowInsecure] is retained for source compatibility with custom parsers.
   /// [sni] is the server name indicator.
   /// [fingerprint] is the fingerprint for TLS.
   /// [alpns] are the application layer protocol negotiation strings.
@@ -308,13 +335,15 @@ abstract class XrayURL {
   /// [spiderX] is the spiderX for reality.
   void populateTlsSettings({
     required String? streamSecurity,
-    required bool allowInsecure,
+    @Deprecated('Use TLS peer verification settings.')
+    bool allowInsecure = false,
     required String? sni,
     required String? fingerprint,
     required String? alpns,
     required String? publicKey,
     required String? shortId,
     required String? spiderX,
+    Map<String, Object?> tlsParameters = const {},
   }) {
     String? nonBlank(String? value) {
       final normalized = value?.trim();
@@ -324,7 +353,6 @@ abstract class XrayURL {
     final security = nonBlank(streamSecurity);
     streamSetting['security'] = security;
     final tlsSetting = <String, dynamic>{
-      'allowInsecure': allowInsecure,
       'serverName': nonBlank(sni),
       'alpn': nonBlank(alpns)
           ?.split(',')
@@ -346,7 +374,10 @@ abstract class XrayURL {
     };
     if (security == 'tls') {
       streamSetting['realitySettings'] = null;
-      streamSetting['tlsSettings'] = tlsSetting;
+      streamSetting['tlsSettings'] = {
+        ...tlsSetting,
+        ...tlsPeerVerification(tlsParameters),
+      };
     } else if (security == 'reality') {
       streamSetting['tlsSettings'] = null;
       streamSetting['realitySettings'] = tlsSetting;

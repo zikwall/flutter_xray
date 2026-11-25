@@ -7,6 +7,7 @@ import 'package:flutter_xray/flutter_xray_platform_interface.dart';
 class FakeFlutterXrayPlatform extends FlutterXrayPlatform {
   String? startedRemark;
   String? startedConfig;
+  String? delayConfig;
   List<String>? startedBlockedApps;
   List<String>? startedBypassSubnets;
   bool? startedProxyOnly;
@@ -42,6 +43,7 @@ class FakeFlutterXrayPlatform extends FlutterXrayPlatform {
     required String config,
     required String url,
   }) async {
+    delayConfig = config;
     return serverDelay;
   }
 }
@@ -136,6 +138,35 @@ void main() {
       );
 
       expect(platform.startedTunnelBackend, 'badvpn');
+    });
+
+    test('passes complete Xray JSON verbatim to start and delay', () async {
+      const config = '''
+{
+  "inbounds": [{"tag": "in_proxy", "protocol": "socks", "port": 10807}],
+  "outbounds": [{
+    "tag": "proxy",
+    "protocol": "vless",
+    "streamSettings": {
+      "network": "xhttp",
+      "xhttpSettings": {
+        "mode": "packet-up",
+        "path": "/vpn",
+        "extra": {"headers": {"X-Profile": "custom"}}
+      }
+    }
+  }],
+  "routing": {"rules": [{"inboundTag": ["in_proxy"], "outboundTag": "proxy"}]},
+  "stats": {},
+  "custom": {"futureParameter": ["keep", 42, null]}
+}
+''';
+
+      await xray.start(remark: 'raw config', config: config);
+      expect(await xray.getServerDelay(config: config), 42);
+
+      expect(platform.startedConfig, config);
+      expect(platform.delayConfig, config);
     });
 
     test('rejects an invalid start configuration before delegation', () async {
