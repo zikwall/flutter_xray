@@ -8,6 +8,7 @@ import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.NetworkRequest;
 import android.net.VpnService;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.ParcelFileDescriptor;
@@ -312,6 +313,14 @@ public class V2rayVPNService extends VpnService implements V2rayServicesListener
                 .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
                 .build();
         ConnectivityManager.NetworkCallback callback = new ConnectivityManager.NetworkCallback() {
+            @Override
+            public void onAvailable(Network network) {
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+                    // API 24–25 do not guarantee an initial link-properties callback.
+                    mainHandler.post(() -> publishVpnConnected(this));
+                }
+            }
+
             @Override
             public void onLinkPropertiesChanged(Network network, LinkProperties properties) {
                 mainHandler.post(() -> publishVpnConnected(this));
