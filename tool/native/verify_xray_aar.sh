@@ -36,6 +36,11 @@ grep -Fq 'useProtector(libv2ray.V2RayProtector)' "$libv2ray_api" ||
 grep -Fq 'startLoop(java.lang.String' "$controller_api" ||
   fail "Generated AAR is missing CoreController.startLoop(String, tunFd)"
 
+grep -Fq 'long queryStats(java.lang.String, java.lang.String)' "$controller_api" ||
+  fail "Generated AAR is missing CoreController.queryStats(tag, direction)"
+grep -Fq 'void cleanupLoop()' "$controller_api" ||
+  fail "Generated AAR is missing CoreController.cleanupLoop()"
+
 for abi in $ANDROID_ABIS; do
   grep -Eq "^jni/$abi/[^/]+[.]so$" "$aar_inventory" ||
     fail "Generated AAR is missing a native library for $abi"

@@ -13,7 +13,7 @@ license.
 | flutter_v2ray | Original Flutter integration lineage | [blueboy-tm/flutter_v2ray](https://github.com/blueboy-tm/flutter_v2ray) | See upstream repository |
 
 The embedded AAR has SHA-256
-`86c15e94849fe1b3655e9a96f77d66b6dfd0a9a056922b694491629c5052f685`.
+`18c8c0aabb886fe3264210e8491c87b98701a64d2c29492182c2081f80f5ff48`.
 Its Go build metadata identifies `github.com/2dust/AndroidLibXrayLite` and
 `github.com/xtls/xray-core`; the legacy filenames `libv2ray.aar` and
 `libv2jni.so` do not mean that AndroidLibV2rayLite is used.

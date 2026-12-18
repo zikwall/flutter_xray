@@ -38,7 +38,9 @@ released from the legacy `flutter_v2ray_client` project.
 
 ### Changed
 
-- Update the embedded Android Xray core to 26.11.9 and retain per-tag traffic statistics.
+- Update AndroidLibXrayLite to v26.12.11 with Xray-core 26.11.9. Adapt
+  traffic counters and cleanup to the new controller lifecycle while retaining
+  the Android socket protector and all three tunnel backends.
 - Rename the Dart package and public controller API to `flutter_xray` and
   `Xray`.
 - Declare Android as the only supported plugin platform instead of publishing
