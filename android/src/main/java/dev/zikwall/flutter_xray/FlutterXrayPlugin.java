@@ -14,6 +14,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import dev.zikwall.flutter_xray.v2ray.V2rayController;
+import dev.zikwall.flutter_xray.v2ray.VpnStart;
 import dev.zikwall.flutter_xray.v2ray.V2rayReceiver;
 import dev.zikwall.flutter_xray.v2ray.utils.AppConfigs;
 import dev.zikwall.flutter_xray.v2ray.utils.LogcatManager;
@@ -37,6 +38,7 @@ public class FlutterXrayPlugin implements FlutterPlugin, ActivityAware, PluginRe
     private static final int REQUEST_CODE_VPN_PERMISSION = 24;
     private final ExecutorService executor = Executors.newCachedThreadPool();
 
+    private final VpnStart vpnStart = new VpnStart(executor);
     private MethodChannel vpnControlMethod;
     private EventChannel vpnStatusEvent;
     private EventChannel.EventSink vpnStatusSink;
@@ -87,15 +89,7 @@ public class FlutterXrayPlugin implements FlutterPlugin, ActivityAware, PluginRe
             switch (call.method) {
                 case "start":
                     try {
-                        AppConfigs.NOTIFICATION_DISCONNECT_BUTTON_NAME = call.argument("notificationDisconnectButtonName");
-                        AppConfigs.V2RAY_CONNECTION_MODES connectionMode =
-                                Boolean.TRUE.equals(call.argument("proxy_only"))
-                                        ? AppConfigs.V2RAY_CONNECTION_MODES.PROXY_ONLY
-                                        : AppConfigs.V2RAY_CONNECTION_MODES.VPN_TUN;
-                        V2rayController.StartV2ray(binding.getApplicationContext(), call.argument("remark"),
-                                call.argument("config"), call.argument("blocked_apps"), call.argument("bypass_subnets"),
-                                call.argument("tunnel_backend"), connectionMode);
-                        result.success(null);
+                        vpnStart.start(binding.getApplicationContext(), call, result);
                     } catch (RuntimeException error) {
                         Log.e("FlutterXrayPlugin", "Failed to start Xray service", error);
                         result.error("START_FAILED", error.getMessage(), error.getClass().getSimpleName());
@@ -103,7 +97,14 @@ public class FlutterXrayPlugin implements FlutterPlugin, ActivityAware, PluginRe
                     break;
                 case "stop":
                     try {
+                        boolean cancelled = vpnStart.cancel();
                         V2rayController.StopV2ray(binding.getApplicationContext());
+                        // A cancelled preflight never started a service to acknowledge stop.
+                        if (cancelled && vpnStatusSink != null && V2rayController.getConnectionState()
+                                == AppConfigs.V2RAY_STATES.V2RAY_DISCONNECTED) {
+                            vpnStatusSink.success(java.util.Arrays.asList(
+                                    "00:00:00", "0", "0", "0", "0", "DISCONNECTED"));
+                        }
                         result.success(null);
                     } catch (RuntimeException error) {
                         Log.e("FlutterXrayPlugin", "Failed to stop Xray service", error);
@@ -217,6 +218,7 @@ public class FlutterXrayPlugin implements FlutterPlugin, ActivityAware, PluginRe
 
     @Override
     public void onDetachedFromEngine(@NonNull FlutterPluginBinding binding) {
+        vpnStart.cancel();
         unregisterStatusReceiver();
         vpnStatusSink = null;
         V2rayReceiver.vpnStatusSink = null;

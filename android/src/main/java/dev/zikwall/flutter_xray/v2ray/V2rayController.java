@@ -3,6 +3,7 @@ package dev.zikwall.flutter_xray.v2ray;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.util.Log;
@@ -16,6 +17,8 @@ import dev.zikwall.flutter_xray.v2ray.utils.AppConfigs;
 import dev.zikwall.flutter_xray.v2ray.utils.Utilities;
 
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
@@ -32,6 +35,16 @@ public class V2rayController {
     }
 
     public static void StartV2ray(final Context context, final String remark, final String config,
+            final ArrayList<String> blocked_apps, final ArrayList<String> bypass_subnets,
+            final String tunnel_backend,
+            final AppConfigs.V2RAY_CONNECTION_MODES connectionMode) {
+        // Preserve the synchronous entry point for direct Java callers.
+        ArrayList<String> packages = connectionMode == AppConfigs.V2RAY_CONNECTION_MODES.VPN_TUN
+                ? installedBlockedApplications(context, blocked_apps) : blocked_apps;
+        startPrepared(context, remark, config, packages, bypass_subnets, tunnel_backend, connectionMode);
+    }
+
+    static void startPrepared(final Context context, final String remark, final String config,
             final ArrayList<String> blocked_apps, final ArrayList<String> bypass_subnets,
             final String tunnel_backend,
             final AppConfigs.V2RAY_CONNECTION_MODES connectionMode) {
@@ -52,8 +65,6 @@ public class V2rayController {
             if (AppConfigs.V2RAY_CONNECTION_MODE == AppConfigs.V2RAY_CONNECTION_MODES.PROXY_ONLY) {
                 start_intent = new Intent(context, V2rayProxyOnlyService.class);
             } else if (AppConfigs.V2RAY_CONNECTION_MODE == AppConfigs.V2RAY_CONNECTION_MODES.VPN_TUN) {
-                AppConfigs.V2RAY_CONFIG.BLOCKED_APPS = installedBlockedApplications(
-                        context, AppConfigs.V2RAY_CONFIG.BLOCKED_APPS);
                 VpnNetworkBuilder.validate(AppConfigs.V2RAY_CONFIG, backendKind);
                 start_intent = new Intent(context, V2rayVPNService.class);
             } else {
@@ -88,11 +99,30 @@ public class V2rayController {
         }
     }
 
-    private static ArrayList<String> installedBlockedApplications(
+    static ArrayList<String> installedBlockedApplications(
             Context context, ArrayList<String> blockedApplications) {
+        // A fresh snapshot keeps installs, removals and package visibility changes
+        // observable at each start. Do not retain or export the device inventory.
+        if (blockedApplications != null && blockedApplications.size() >= 128) {
+            Set<String> visible = new HashSet<>();
+            try {
+                for (ApplicationInfo app : context.getPackageManager().getInstalledApplications(0)) {
+                    visible.add(app.packageName);
+                }
+            } catch (RuntimeException unavailable) {
+                visible.clear();
+            }
+            if (visible.contains(context.getPackageName())) {
+                return BlockedApplicationFilter.installedOnly(blockedApplications,
+                        visible::contains, message -> Log.w("V2rayController", message));
+            }
+        }
         return BlockedApplicationFilter.installedOnly(
                 blockedApplications,
                 packageName -> {
+                    if (Thread.currentThread().isInterrupted()) {
+                        throw new java.util.concurrent.CancellationException();
+                    }
                     try {
                         context.getPackageManager().getApplicationInfo(packageName, 0);
                         return true;

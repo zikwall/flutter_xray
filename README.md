@@ -124,12 +124,19 @@ not a package-owned product name.
 Set `proxyOnly: true` in `start` to run the configured local proxy without
 creating an Android VPN interface.
 
-`blockedApps` contains Android package names excluded from the VPN. It does not
-block those applications from accessing the network. The list may safely come
-from a server: installed packages are applied, duplicates and unavailable
-package IDs are ignored with a bounded warning, and the same behavior applies
-to BadVPN, Xray native TUN and HEV. Unexpected Android package-manager or VPN
-builder failures remain explicit startup errors.
+`blockedApps` excludes Android packages from the VPN while leaving their direct
+network access available. BadVPN, Xray native TUN and HEV apply the same
+best-effort filter. Android package visibility limits which installed packages
+the app can detect. Duplicate and unavailable IDs are skipped.
+
+The Flutter plugin checks packages on a worker thread at each VPN start.
+For lists of at least 128 entries it takes a fresh snapshot of visible apps.
+If the snapshot fails or omits the calling app, it falls back to individual
+lookups. No snapshot is retained between connections. Unexpected individual
+lookup or VPN builder failures surface as startup errors.
+
+Calling `stop()` during the lookup cancels the pending start with
+`START_CANCELLED`. A late lookup result cannot start the service.
 
 ## Development
 
