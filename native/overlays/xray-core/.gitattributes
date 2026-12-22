@@ -1,0 +1,3 @@
+# Unified diff context lines begin with a space, even before tabs and blank lines.
+# prepare_xray_core checks the actual additions with git apply --whitespace=error.
+transport.patch whitespace=-space-before-tab,-blank-at-eol

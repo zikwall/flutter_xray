@@ -82,6 +82,9 @@ build_xray() {
   while IFS= read -r -d '' overlay; do
     install -m 0644 "$overlay" "$build_source/$(basename "$overlay")"
   done < <(find "$xray_overlay_directory" -type f -name '*.go' -print0)
+  # gomobile records local module replacements in the Go build information.
+  # Keep the input path stable across machines, just like the binding itself.
+  prepare_xray_core "$build_source" "$build_source/xray-core"
 
   local canonical_source=/usr/src/flutter_xray/AndroidLibXrayLite
   local prefix_map="-ffile-prefix-map=$build_source=$canonical_source"
@@ -166,7 +169,7 @@ write_manifest() {
       printf 'overlay_sha256=%s  %s\n' \
         "$(shasum -a 256 "$overlay" | awk '{print $1}')" \
         "${overlay#"$repository_root/"}"
-    done < <(find "$xray_overlay_directory" -type f -name '*.go' | sort)
+    done < <(list_xray_overlays)
     echo
     echo "SHA-256"
   } >"$manifest"

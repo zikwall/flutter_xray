@@ -7,6 +7,8 @@ released from the legacy `flutter_v2ray_client` project.
 
 ### Fixed
 
+- Release SplitHTTP and gRPC connections when their outbound stops, including
+  during tunnel switches with the Android VPN process still running.
 - Publish Android VPN connection status after Android reports the VPN routes.
 - Retry the BadVPN tun2socks control-socket handoff for a bounded period and
   stop the VPN cleanly when the file descriptor cannot be delivered.

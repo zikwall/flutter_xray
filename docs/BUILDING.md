@@ -102,8 +102,23 @@ callback required by this plugin. The small, tracked overlay under
 default system-dialer controller. The build exports the pinned submodule into a
 temporary directory and applies the overlay there; it never mutates the
 submodule. The overlay identity and file hashes are recorded in `MANIFEST.txt`.
-The overlay also exposes `CleanupLoop()`, which releases a partially initialized
-core after a startup error; upstream `StopLoop()` only handles a running core.
+The overlay exposes `CleanupLoop()` through the upstream idempotent `StopLoop()`.
+The build copies the Xray module selected by the binding into the build tree
+and applies `native/overlays/xray-core/` before invoking gomobile. The tracked
+patch and Go sources are covered by the same manifest checks as the binding.
+Each outbound owns its SplitHTTP and gRPC pools. Closing the outbound evicts
+those entries, shuts down active SplitHTTP sockets and closes gRPC connections.
+Separate download settings share the same lifetime. No daemon restart is needed.
+The native build runs the focused Go tests before compiling the Android AAR.
+Run these tests with the race detector after preparing the build tree:
+
+```shell
+source tool/native/versions.env
+cd /tmp/flutter-xray-native-source/AndroidLibXrayLite
+GOTOOLCHAIN="go$GO_VERSION" go test -mod=readonly -race -run '^TestTransportLifetime' \
+  github.com/xtls/xray-core/transport/internet{,/grpc,/splithttp}
+```
+
 The former binary-only `setProtectorServer` extension is deliberately not
 reintroduced.
 

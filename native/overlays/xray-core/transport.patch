@@ -1,0 +1,170 @@
+--- a/app/proxyman/outbound/handler.go
++++ b/app/proxyman/outbound/handler.go
+@@ -329,6 +329,9 @@
+ 
+ // Close implements common.Closable.
+ func (h *Handler) Close() error {
++	if h.streamSettings != nil {
++		h.streamSettings.Lifetime.Close()
++	}
+ 	common.Close(h.mux)
+ 	common.Close(h.proxy)
+ 	return nil
+--- a/transport/internet/memory_settings.go
++++ b/transport/internet/memory_settings.go
+@@ -12,6 +12,7 @@
+ 
+ // MemoryStreamConfig is a parsed form of StreamConfig. It is used to reduce the number of Protobuf parses.
+ type MemoryStreamConfig struct {
++	Lifetime         *TransportLifetime
+ 	Destination      *net.Destination
+ 	ProtocolName     string
+ 	ProtocolSettings interface{}
+@@ -31,6 +32,7 @@
+ 	}
+ 
+ 	mss := &MemoryStreamConfig{
++		Lifetime:         new(TransportLifetime),
+ 		ProtocolName:     s.GetEffectiveProtocol(),
+ 		ProtocolSettings: ets,
+ 	}
+--- a/transport/internet/grpc/dial.go
++++ b/transport/internet/grpc/dial.go
+@@ -195,10 +195,25 @@
+ 			userAgent = ""
+ 		}
+ 		setUserAgent(conn, userAgent)
+-		conn.Connect()
+-	}
+-	globalDialerMap[dialerConf{dest, streamSettings}] = conn
+-	return conn, err
++	}
++	if err != nil {
++		return nil, err
++	}
++	key := dialerConf{dest, streamSettings}
++	if !streamSettings.Lifetime.OnClose(func() {
++		globalDialerAccess.Lock()
++		if globalDialerMap[key] == conn {
++			delete(globalDialerMap, key)
++		}
++		globalDialerAccess.Unlock()
++		conn.Close()
++	}) {
++		conn.Close()
++		return nil, grpc.ErrClientConnClosing
++	}
++	globalDialerMap[key] = conn
++	conn.Connect()
++	return conn, nil
+ }
+ 
+ // setUserAgent overrides the user-agent on a ClientConn to remove the
+--- a/transport/internet/splithttp/client.go
++++ b/transport/internet/splithttp/client.go
+@@ -178,8 +178,8 @@
+ 	return nil
+ }
+ 
+-// HTTP/1.1 and HTTP/2 will close itself, we only handle HTTP/3 here
+ func (c *DefaultDialerClient) Close() error {
++	c.client.CloseIdleConnections()
+ 	transport := c.client.Transport
+ 	if h3Transport, ok := transport.(*http3.Transport); ok {
+ 		h3Transport.Close()
+--- a/transport/internet/splithttp/dialer.go
++++ b/transport/internet/splithttp/dialer.go
+@@ -72,6 +72,17 @@
+ 		xmuxManager = NewXmuxManager(xmuxConfig, func() XmuxConn {
+ 			return createHTTPClient(dest, streamSettings)
+ 		})
++		if !streamSettings.Lifetime.OnClose(func() {
++			globalDialerAccess.Lock()
++			delete(globalDialerMap, key)
++			clients := xmuxManager.xmuxClients
++			globalDialerAccess.Unlock()
++			for _, client := range clients {
++				common.Close(client.XmuxConn)
++			}
++		}) {
++			return nil, nil
++		}
+ 		globalDialerMap[key] = xmuxManager
+ 	}
+ 
+@@ -116,6 +127,9 @@
+ 	transportConfig := streamSettings.ProtocolSettings.(*Config)
+ 
+ 	dialContext := func(ctxInner context.Context) (net.Conn, error) {
++		if streamSettings.Lifetime.Closed() {
++			return nil, io.ErrClosedPipe
++		}
+ 		var conn net.Conn
+ 		var err error
+ 		if streamSettings.FinalMask != nil {
+@@ -127,14 +141,23 @@
+ 			return nil, err
+ 		}
+ 
++		conn, err = streamSettings.Lifetime.TrackConn(conn)
++		if err != nil {
++			return nil, err
++		}
+ 		if realityConfig != nil {
+-			return reality.UClient(conn, realityConfig, ctxInner, dest)
++			client, err := reality.UClient(conn, realityConfig, ctxInner, dest)
++			if err != nil {
++				conn.Close()
++			}
++			return client, err
+ 		}
+ 
+ 		if gotlsConfig != nil {
+ 			if fingerprint := tls.GetFingerprint(tlsConfig.Fingerprint); fingerprint != nil {
+ 				conn = tls.UClient(conn, gotlsConfig, fingerprint)
+ 				if err := conn.(*tls.UConn).HandshakeContext(ctxInner); err != nil {
++					conn.Close()
+ 					return nil, err
+ 				}
+ 			} else {
+@@ -328,6 +351,9 @@
+ 	requestURL.RawQuery = transportConfiguration.GetNormalizedQuery()
+ 
+ 	httpClient, xmuxClient := getHTTPClient(ctx, dest, streamSettings)
++	if httpClient == nil {
++		return nil, io.ErrClosedPipe
++	}
+ 
+ 	mode := transportConfiguration.Mode
+ 	if mode == "" || mode == "auto" {
+@@ -354,6 +380,7 @@
+ 		globalDialerAccess.Lock()
+ 		if streamSettings.DownloadSettings == nil {
+ 			streamSettings.DownloadSettings = common.Must2(internet.ToMemoryStreamConfig(transportConfiguration.DownloadSettings))
++			streamSettings.DownloadSettings.Lifetime = streamSettings.Lifetime
+ 			if streamSettings.SocketSettings != nil && streamSettings.SocketSettings.Penetrate {
+ 				streamSettings.DownloadSettings.SocketSettings = streamSettings.SocketSettings
+ 			}
+@@ -392,6 +419,9 @@
+ 		requestURL2.Path = config2.GetNormalizedPath()
+ 		requestURL2.RawQuery = config2.GetNormalizedQuery()
+ 		httpClient2, xmuxClient2 = getHTTPClient(ctx, dest2, memory2)
++		if httpClient2 == nil {
++			return nil, io.ErrClosedPipe
++		}
+ 		errors.LogInfo(ctx, fmt.Sprintf("XHTTP is downloading from %s, mode %s, HTTP version %s, host %s", dest2, "stream-down", httpVersion2, requestURL2.Host))
+ 	}
+ 
+@@ -512,6 +542,12 @@
+ 				if dynamicXmuxClient != nil && (dynamicXmuxClient.LeftRequests.Add(-1) <= 0 ||
+ 					(dynamicXmuxClient.UnreusableAt != time.Time{} && lastWrite.After(dynamicXmuxClient.UnreusableAt))) {
+ 					dynamicHTTPClient, dynamicXmuxClient = getHTTPClient(ctx, dest, streamSettings)
++					if dynamicHTTPClient == nil {
++						buf.ReleaseMulti(chunk)
++						buf.ReleaseMulti(remainder)
++						uploadPipeReader.Interrupt()
++						return
++					}
+ 				}
+ 
+ 				go func(hClient DialerClient) {
