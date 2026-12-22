@@ -14,6 +14,7 @@ import android.os.Looper;
 import android.os.ParcelFileDescriptor;
 import android.util.Log;
 
+import dev.zikwall.flutter_xray.v2ray.ConnectedProbe;
 import dev.zikwall.flutter_xray.tunnel.BadVpnTunnelBackend;
 import dev.zikwall.flutter_xray.tunnel.HevTunnelBackend;
 import dev.zikwall.flutter_xray.tunnel.HevTunnelConfig;
@@ -130,19 +131,7 @@ public class V2rayVPNService extends VpnService implements V2rayServicesListener
             stopAllProcess();
             return START_NOT_STICKY;
         } else if (startCommand.equals(AppConfigs.V2RAY_SERVICE_COMMANDS.MEASURE_DELAY)) {
-            new Thread(() -> {
-                try {
-                    String packageName = getPackageName();
-                    Intent sendB = new Intent(packageName + ".CONNECTED_V2RAY_SERVER_DELAY");
-                    sendB.setPackage(packageName);
-                    sendB.putExtra("DELAY", String.valueOf(
-                            V2rayCoreManager.getInstance().getConnectedV2rayServerDelay(
-                                    intent.getStringExtra(AppConfigs.EXTRA_DELAY_URL))));
-                    sendBroadcast(sendB);
-                } catch (Exception e) {
-                    Log.w("V2rayVPNService", "Failed to send delay broadcast", e);
-                }
-            }, "MEASURE_CONNECTED_V2RAY_SERVER_DELAY").start();
+            ConnectedProbe.handle(intent);
         } else {
             Log.w("V2rayVPNService", "Unknown command received, stopping service");
             stopSelf(startId);

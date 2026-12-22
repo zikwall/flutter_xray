@@ -7,6 +7,7 @@ import android.util.Log;
 
 import androidx.annotation.Nullable;
 
+import dev.zikwall.flutter_xray.v2ray.ConnectedProbe;
 import dev.zikwall.flutter_xray.v2ray.core.V2rayCoreManager;
 import dev.zikwall.flutter_xray.v2ray.interfaces.V2rayServicesListener;
 import dev.zikwall.flutter_xray.v2ray.utils.AppConfigs;
@@ -82,19 +83,7 @@ public class V2rayProxyOnlyService extends Service implements V2rayServicesListe
             stopNow();
             return START_NOT_STICKY;
         } else if (startCommand.equals(AppConfigs.V2RAY_SERVICE_COMMANDS.MEASURE_DELAY)) {
-            new Thread(() -> {
-                try {
-                    String packageName = getPackageName();
-                    Intent sendB = new Intent(packageName + ".CONNECTED_V2RAY_SERVER_DELAY");
-                    sendB.setPackage(packageName);
-                    sendB.putExtra("DELAY", String.valueOf(
-                            V2rayCoreManager.getInstance().getConnectedV2rayServerDelay(
-                                    intent.getStringExtra(AppConfigs.EXTRA_DELAY_URL))));
-                    sendBroadcast(sendB);
-                } catch (Exception e) {
-                    Log.w("V2rayProxyOnlyService", "Failed to send delay broadcast", e);
-                }
-            }, "MEASURE_CONNECTED_V2RAY_SERVER_DELAY").start();
+            ConnectedProbe.handle(intent);
         } else {
             Log.w("V2rayProxyOnlyService", "Unknown command received, stopping service");
             stopSelf(startId);

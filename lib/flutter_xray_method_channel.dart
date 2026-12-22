@@ -114,6 +114,20 @@ class MethodChannelFlutterXray extends FlutterXrayPlatform {
   }
 
   @override
+  Future<bool?> probeConnectedServer(String url) async {
+    try {
+      return await methodChannel
+          .invokeMethod<bool>('probeConnectedServer', {'url': url}).timeout(
+              const Duration(seconds: 16),
+              onTimeout: () => null);
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return null;
+    }
+  }
+
+  @override
   Future<int> getConnectedServerDelay(String url) async {
     final result = await methodChannel.invokeMethod<int>(
       'getConnectedServerDelay',

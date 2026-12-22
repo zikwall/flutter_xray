@@ -124,6 +124,11 @@ class Xray {
     return FlutterXrayPlatform.instance.getConnectedServerDelay(url);
   }
 
+  /// Tests a URL through the running core. Returns null when no reliable
+  /// measurement is available (busy, unsupported, stopped, or IPC timeout).
+  Future<bool?> probeConnectedServer({required String url}) =>
+      FlutterXrayPlatform.instance.probeConnectedServer(url);
+
   /// Retrieves the version of the embedded Xray core.
   Future<String> getCoreVersion() async {
     return FlutterXrayPlatform.instance.getCoreVersion();

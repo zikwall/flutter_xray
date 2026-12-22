@@ -7,6 +7,10 @@ released from the legacy `flutter_v2ray_client` project.
 
 ### Fixed
 
+- Route Android connected-delay replies to the initiating request and wait for
+  the core deadline. Use `probeConnectedServer` for a nullable connectivity
+  result when the service is busy, stopped or unavailable.
+
 - Release SplitHTTP and gRPC connections when their outbound stops, including
   during tunnel switches with the Android VPN process still running.
 - Publish Android VPN connection status after Android reports the VPN routes.

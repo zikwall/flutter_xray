@@ -2,7 +2,6 @@ package dev.zikwall.flutter_xray.v2ray;
 
 import android.content.Context;
 import android.content.Intent;
-import android.content.IntentFilter;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.os.Build;
@@ -19,8 +18,6 @@ import dev.zikwall.flutter_xray.v2ray.utils.Utilities;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Set;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
 
 import libv2ray.Libv2ray;
 
@@ -155,63 +152,21 @@ public class V2rayController {
     }
 
     public static long getConnectedV2rayServerDelay(Context context, String url) {
-        if (V2rayController.getConnectionState() != AppConfigs.V2RAY_STATES.V2RAY_CONNECTED) {
-            return -1;
-        }
-        Intent check_delay;
+        Long delay = measureConnectedDelay(context, url);
+        return delay == null ? -1L : delay;
+    }
+
+    public static Long measureConnectedDelay(Context context, String url) {
+        if (getConnectionState() != AppConfigs.V2RAY_STATES.V2RAY_CONNECTED) return null;
+        Intent command;
         if (AppConfigs.V2RAY_CONNECTION_MODE == AppConfigs.V2RAY_CONNECTION_MODES.PROXY_ONLY) {
-            check_delay = new Intent(context, V2rayProxyOnlyService.class);
+            command = new Intent(context, V2rayProxyOnlyService.class);
         } else if (AppConfigs.V2RAY_CONNECTION_MODE == AppConfigs.V2RAY_CONNECTION_MODES.VPN_TUN) {
-            check_delay = new Intent(context, V2rayVPNService.class);
+            command = new Intent(context, V2rayVPNService.class);
         } else {
-            return -1;
+            return null;
         }
-        final long[] delay = { -1 };
-
-        final CountDownLatch latch = new CountDownLatch(1);
-        android.content.BroadcastReceiver receiver = new android.content.BroadcastReceiver() {
-            @Override
-            public void onReceive(Context arg0, Intent arg1) {
-                String delayString = arg1.getStringExtra("DELAY");
-                if (delayString != null) {
-                    try {
-                        delay[0] = Long.parseLong(delayString);
-                    } catch (NumberFormatException error) {
-                        Log.w("V2rayController", "Connected delay is not numeric", error);
-                    }
-                }
-                latch.countDown();
-            }
-        };
-
-        // Use package-specific intent filter to isolate broadcasts per app
-        String packageName = context.getPackageName();
-        IntentFilter delayIntentFilter = new IntentFilter(packageName + ".CONNECTED_V2RAY_SERVER_DELAY");
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            context.registerReceiver(receiver, delayIntentFilter, Context.RECEIVER_NOT_EXPORTED);
-        } else {
-            context.registerReceiver(receiver, delayIntentFilter);
-        }
-
-        try {
-            check_delay.putExtra("COMMAND", AppConfigs.V2RAY_SERVICE_COMMANDS.MEASURE_DELAY);
-            check_delay.putExtra(AppConfigs.EXTRA_DELAY_URL, url);
-            context.startService(check_delay);
-            boolean received = latch.await(3000, TimeUnit.MILLISECONDS);
-            if (!received) {
-                return -1;
-            }
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            return -1;
-        } finally {
-            try {
-                context.unregisterReceiver(receiver);
-            } catch (IllegalArgumentException error) {
-                Log.w("V2rayController", "Connected-delay receiver was already unregistered", error);
-            }
-        }
-        return delay[0];
+        return ConnectedProbe.request(context, command, url);
     }
 
     public static long getV2rayServerDelay(final String config, final String url) {

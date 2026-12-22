@@ -91,6 +91,9 @@ abstract class FlutterXrayPlatform extends PlatformInterface {
     throw UnimplementedError('getServerDelay() has not been implemented.');
   }
 
+  /// A completed connectivity check, or null if no result is available.
+  Future<bool?> probeConnectedServer(String url) async => null;
+
   /// Measures delay through the current Xray connection.
   /// [url] is the server URL to test.
   /// Returns a [Future] that completes with the delay in milliseconds.

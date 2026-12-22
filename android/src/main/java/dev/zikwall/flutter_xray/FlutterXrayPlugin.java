@@ -150,6 +150,17 @@ public class FlutterXrayPlugin implements FlutterPlugin, ActivityAware, PluginRe
                         }
                     });
                     break;
+                case "probeConnectedServer":
+                    Context context = binding.getApplicationContext();
+                    executor.submit(() -> {
+                        try {
+                            Long delay = V2rayController.measureConnectedDelay(context, call.argument("url"));
+                            result.success(delay == null ? null : delay >= 0);
+                        } catch (RuntimeException unavailable) {
+                            result.success(null);
+                        }
+                    });
+                    break;
                 case "getConnectedServerDelay":
                     executor.submit(() -> {
                         try {
